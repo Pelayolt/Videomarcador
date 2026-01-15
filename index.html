@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador Pantalla Estadio v6.0 - Control Manual</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Fuentes Google -->
+    <link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Teko:wght@400;600&display=swap" rel="stylesheet">
+    
+    <!-- Iconos Lucide -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        body {
+            font-family: 'Russo One', sans-serif;
+            overflow: hidden;
+            background-color: #050505;
+            color: white;
+        }
+        
+        .font-numbers {
+            font-family: 'Teko', sans-serif;
+        }
+
+        .bar {
+            transition: height 0.1s ease-in-out;
+        }
+
+        /* Mapa Estadio Mejorado */
+        .stadium-widget {
+            background: rgba(0, 0, 0, 0.9);
+            border: 2px solid #333;
+            box-shadow: 0 0 20px rgba(0,0,0,0.8);
+        }
+        
+        .zone-shape {
+            transition: fill 0.2s ease, filter 0.2s ease;
+        }
+        
+        /* Efectos visuales */
+        .scanlines {
+            background: linear-gradient(
+                to bottom,
+                rgba(255,255,255,0),
+                rgba(255,255,255,0) 50%,
+                rgba(0,0,0,0.2) 50%,
+                rgba(0,0,0,0.2)
+            );
+            background-size: 100% 4px;
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        .glow-text {
+            text-shadow: 0 0 15px currentColor;
+        }
+
+        /* Animaciones de Alerta */
+        @keyframes strobe {
+            0% { background-color: #ef4444; color: white; }
+            50% { background-color: #fee2e2; color: #ef4444; }
+            100% { background-color: #ef4444; color: white; }
+        }
+        .alert-mode { animation: strobe 0.5s infinite; }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            10%, 30%, 50%, 70%, 90% { transform: translateX(-5px); }
+            20%, 40%, 60%, 80% { transform: translateX(5px); }
+        }
+        .shake-screen { animation: shake 0.4s infinite; }
+
+        /* Animación Reward */
+        @keyframes pop-in {
+            0% { transform: scale(0.5); opacity: 0; }
+            70% { transform: scale(1.1); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .reward-anim { animation: pop-in 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+
+        @keyframes confetti {
+            0% { transform: translateY(-100vh) rotate(0deg); }
+            100% { transform: translateY(100vh) rotate(720deg); }
+        }
+        .confetti-piece { position: absolute; width: 15px; height: 15px; animation: confetti 3s linear infinite; }
+
+        /* Estilos Slider Custom */
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #3b82f6;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(59, 130, 246, 0.8);
+            margin-top: -8px;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #374151;
+            border-radius: 2px;
+        }
+
+    </style>
+</head>
+<body class="flex flex-col h-screen w-screen select-none">
+
+    <div class="scanlines"></div>
+
+    <!-- PANEL DE CONTROL (IZQUIERDA) -->
+    <div id="control-panel" class="fixed left-0 top-1/4 bg-neutral-900/95 border-r-2 border-blue-500/50 p-6 rounded-r-2xl z-[100] transform transition-transform duration-300 -translate-x-[calc(100%-10px)] hover:translate-x-0 w-80 shadow-[10px_0_30px_rgba(0,0,0,0.8)] backdrop-blur-md group">
+        
+        <!-- Pestaña visible -->
+        <div class="absolute -right-8 top-10 bg-blue-600/80 w-8 h-16 rounded-r-lg flex items-center justify-center cursor-pointer group-hover:bg-blue-600">
+            <i data-lucide="settings-2" class="text-white w-5 h-5 animate-pulse"></i>
+        </div>
+
+        <h3 class="text-xl text-blue-400 uppercase tracking-widest border-b border-gray-700 pb-3 mb-6 font-bold flex items-center gap-2">
+            <i data-lucide="sliders-horizontal" class="w-5 h-5"></i> Control Sala
+        </h3>
+
+        <!-- Control Modo -->
+        <div class="flex items-center justify-between mb-8 bg-black/40 p-3 rounded-lg border border-white/10">
+            <span class="text-sm text-gray-300 uppercase tracking-wider">Simulación Auto</span>
+            <button id="mode-toggle" class="bg-green-500 w-14 h-7 rounded-full relative transition-colors duration-300 shadow-inner" onclick="toggleMode()">
+                <div class="absolute right-1 top-1 bg-white w-5 h-5 rounded-full transition-all duration-300 shadow-sm" id="toggle-knob"></div>
+            </button>
+        </div>
+
+        <!-- Slider Manual -->
+        <div id="manual-controls" class="opacity-50 pointer-events-none transition-all duration-300 filter grayscale">
+            <div class="flex justify-between items-end mb-2">
+                <label class="text-xs text-blue-300 uppercase font-bold tracking-widest">Establecer Nivel (dB)</label>
+                <span id="slider-display" class="text-3xl font-numbers text-white leading-none">65</span>
+            </div>
+            
+            <input type="range" id="manual-slider" min="60" max="130" value="65" class="w-full bg-transparent appearance-none cursor-pointer">
+            
+            <div class="flex justify-between text-[10px] text-gray-500 mt-2 font-mono">
+                <span>60dB</span>
+                <span>SILENCIO</span>
+                <span>130dB</span>
+            </div>
+
+            <div class="mt-6 p-3 bg-red-500/10 border border-red-500/30 rounded text-xs text-red-300 text-center">
+                <i data-lucide="alert-triangle" class="w-3 h-3 inline mr-1"></i>
+                Precaución: >118dB activa alertas
+            </div>
+        </div>
+        
+        <div class="absolute bottom-2 left-0 w-full text-center text-[10px] text-gray-600">
+            Panel de Operador v1.0
+        </div>
+    </div>
+
+
+    <!-- HEADER: Marcador -->
+    <div class="h-[15vh] bg-neutral-900 border-b-4 border-neutral-700 flex justify-between items-center px-12 z-20 relative shadow-2xl">
+        <div class="flex items-center gap-6">
+            <div class="w-20 h-20 bg-blue-600 rounded-full flex items-center justify-center border-4 border-white shadow-[0_0_20px_rgba(37,99,235,0.6)]">
+                <span class="text-3xl">LOC</span>
+            </div>
+            <div class="text-5xl text-white tracking-wider glow-text text-blue-500">LOCALES</div>
+        </div>
+
+        <div class="flex flex-col items-center bg-black px-8 py-1 rounded-xl border border-neutral-800">
+            <div class="text-7xl font-numbers leading-none text-yellow-400 tracking-widest glow-text">2 - 1</div>
+            <div class="text-2xl font-numbers text-red-500 mt-1 flex items-center gap-2">
+                <span class="w-3 h-3 bg-red-500 rounded-full animate-pulse"></span>
+                <span id="match-timer">78:42</span>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-6">
+            <div class="text-5xl text-white tracking-wider glow-text text-neutral-400">VISITANTES</div>
+            <div class="w-20 h-20 bg-neutral-700 rounded-full flex items-center justify-center border-4 border-white">
+                <span class="text-3xl">VIS</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- CUERPO PRINCIPAL -->
+    <div id="main-display" class="h-[75vh] bg-gradient-to-b from-gray-900 to-black relative flex items-center justify-center overflow-hidden transition-colors duration-300">
+        
+        <!-- VISTA DE SENSORES (Diseño Central Limpio) -->
+        <div id="sensor-view" class="w-full h-full flex flex-col items-center justify-center relative">
+            
+            <!-- Título Superior -->
+            <div class="absolute top-8 w-full text-center">
+                <div class="text-xl text-neutral-500 tracking-[0.8em] uppercase mb-2">Monitor de Grada</div>
+                <div class="h-px w-64 bg-neutral-700 mx-auto"></div>
+            </div>
+
+            <!-- Visualizador Central de Ruido -->
+            <div class="relative z-10 flex flex-col items-center">
+                <h1 id="status-text" class="text-7xl uppercase text-white tracking-tighter transition-all duration-200 glow-text mb-8">
+                    Nivel de Animación
+                </h1>
+                
+                <div class="flex items-center gap-8">
+                     <!-- Icono Dinámico -->
+                    <div class="relative">
+                        <div id="pulse-bg" class="absolute inset-0 bg-green-500 rounded-full blur-xl opacity-20 transform scale-150 transition-all duration-100"></div>
+                        <i data-lucide="activity" class="w-24 h-24 text-green-500 relative z-10 transition-colors duration-100" id="status-icon"></i>
+                    </div>
+                    
+                    <!-- Número Gigante -->
+                    <div class="text-[12rem] font-numbers leading-none text-green-500 transition-colors duration-100 tracking-tighter drop-shadow-2xl" id="db-counter">
+                        85
+                    </div>
+                    <!-- Unidad de medida visual -->
+                    <div class="flex flex-col justify-end h-32 pb-6">
+                        <div class="text-2xl text-neutral-500 font-numbers uppercase tracking-widest">Índice</div>
+                        <div class="text-xl text-neutral-600 font-numbers">dB / Vib</div>
+                    </div>
+                </div>
+
+                <!-- Barras Ecualizador -->
+                <div class="flex items-end gap-2 h-40 w-[80vw] max-w-5xl justify-center mt-8 px-8 border-b border-neutral-800 pb-4" id="equalizer">
+                    <!-- JS genera barras aquí -->
+                </div>
+            </div>
+
+            <!-- WIDGET: Mapa de Calor + RANKING (Esquina Inferior Derecha) -->
+            <div class="absolute bottom-6 right-6 stadium-widget w-80 h-auto rounded-xl p-4 flex flex-col items-center z-20">
+                <div class="w-full flex justify-between items-center mb-2 border-b border-neutral-700 pb-1">
+                    <span class="text-xs uppercase text-neutral-400 tracking-widest">Top Zonas</span>
+                    <div class="flex gap-2">
+                        <span class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
+                        <span class="text-[10px] text-red-500 uppercase">Live</span>
+                    </div>
+                </div>
+                
+                <!-- SVG Estadio -->
+                <div class="w-full h-32 mb-4 relative">
+                    <svg viewBox="0 0 400 300" class="w-full h-full drop-shadow-lg">
+                        <rect x="120" y="80" width="160" height="140" rx="4" fill="#14532d" stroke="#fff" stroke-width="2" />
+                        <line x1="200" y1="80" x2="200" y2="220" stroke="#fff" stroke-width="2" />
+                        <circle cx="200" cy="150" r="25" fill="none" stroke="#fff" stroke-width="2" />
+                        <path id="zone-north" d="M110,70 L290,70 L310,20 L90,20 Z" fill="#333" stroke="#111" stroke-width="2" class="zone-shape" />
+                        <path id="zone-south" d="M110,230 L290,230 L310,280 L90,280 Z" fill="#333" stroke="#111" stroke-width="2" class="zone-shape" />
+                        <path id="zone-west" d="M110,80 L110,220 L60,240 L60,60 Z" fill="#333" stroke="#111" stroke-width="2" class="zone-shape" />
+                        <path id="zone-east" d="M290,80 L290,220 L340,240 L340,60 Z" fill="#333" stroke="#111" stroke-width="2" class="zone-shape" />
+                    </svg>
+                </div>
+
+                <!-- MINI RANKING -->
+                <div class="w-full bg-black/40 rounded p-2 border border-neutral-700/50">
+                    <div class="text-[10px] text-neutral-500 uppercase mb-1 tracking-widest">Ranking de Animación</div>
+                    <div id="ranking-container" class="space-y-1">
+                        <!-- JS inserta aquí las filas -->
+                        <div class="flex justify-between items-center text-sm">
+                            <span class="text-yellow-400 font-bold">1. Norte</span>
+                            <div class="w-16 bg-neutral-800 h-1 rounded overflow-hidden"><div class="bg-yellow-400 h-full" style="width: 80%"></div></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODO RECOMPENSA (Premio desbloqueado) -->
+        <div id="reward-view" class="absolute inset-0 bg-yellow-500 hidden flex-col items-center justify-center z-50 overflow-hidden">
+            <!-- Confeti generado por JS -->
+            <div id="confetti-container" class="absolute inset-0 pointer-events-none"></div>
+            
+            <div class="reward-anim text-center relative z-10 bg-white p-12 rounded-3xl shadow-2xl border-8 border-yellow-300 max-w-4xl transform rotate-1">
+                <div class="absolute -top-10 left-1/2 transform -translate-x-1/2 bg-red-600 text-white px-8 py-2 rounded-full border-4 border-white shadow-lg">
+                    <span class="text-2xl font-black uppercase tracking-widest">¡Umbral Superado!</span>
+                </div>
+                
+                <h2 class="text-6xl text-black font-black uppercase tracking-tighter mb-4 mt-4">Premio Desbloqueado</h2>
+                <div class="text-8xl mb-6">🧢</div>
+                <h3 class="text-5xl text-blue-600 font-bold uppercase mb-4">Gorra Oficial Gratis</h3>
+                <p class="text-2xl text-neutral-600 font-serif mb-8">Por alcanzar el <strong>Nivel Legendario de Animación</strong></p>
+                
+                <div class="bg-neutral-100 rounded-xl p-4 border border-neutral-200 inline-block">
+                    <p class="text-sm text-neutral-500 uppercase tracking-widest mb-1">Cortesía de</p>
+                    <div class="text-3xl font-black text-neutral-800 flex items-center gap-2 justify-center">
+                        <i data-lucide="gem" class="text-purple-600"></i> BANCO FUTURO
+                    </div>
+                </div>
+                
+                <p class="text-xs text-neutral-400 mt-6 uppercase">Disponible en tienda oficial los próximos 10 minutos • Mostrando entrada</p>
+            </div>
+        </div>
+
+        <!-- MODO PUBLICIDAD (Interrupción estándar) -->
+        <div id="ad-view" class="absolute inset-0 bg-white hidden flex-col items-center justify-center z-30">
+            <div class="absolute top-0 right-0 bg-black text-white px-6 py-3 text-3xl font-numbers uppercase tracking-widest">Espacio Publicitario</div>
+            <div id="ad-content" class="text-center transform transition-transform duration-500 scale-95 opacity-0">
+                <div class="mb-8 filter drop-shadow-xl"><i id="ad-icon" data-lucide="zap" class="w-64 h-64 mx-auto text-blue-600 mb-6"></i></div>
+                <h2 id="ad-title" class="text-9xl text-black font-black uppercase tracking-tighter leading-none">Bebida TURBO</h2>
+                <div class="w-32 h-2 bg-black mx-auto my-6"></div>
+                <p id="ad-slogan" class="text-5xl text-neutral-600 font-serif italic">Energía para gritar más fuerte.</p>
+            </div>
+        </div>
+
+        <!-- OVERLAY DE ALERTA (Pico de Ruido o Salto) -->
+        <div id="peak-overlay" class="absolute inset-0 flex flex-col items-center justify-center bg-red-600/30 backdrop-blur-md opacity-0 transition-opacity duration-200 pointer-events-none z-40">
+            <div class="transform scale-150 text-center">
+                <h1 id="peak-title" class="text-[12rem] leading-none text-yellow-300 animate-bounce glow-text drop-shadow-[0_10px_10px_rgba(0,0,0,0.8)] font-black italic transform -skew-x-12">
+                    ¡SALTEN!
+                </h1>
+                <div class="bg-black text-white inline-block px-8 py-2 transform -skew-x-12 mt-4 shadow-xl border-2 border-white">
+                    <p id="peak-subtitle" class="text-4xl uppercase tracking-[0.5em] font-bold">¡Vibración Detectada!</p>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- FOOTER: Noticias -->
+    <div class="h-[10vh] bg-blue-900 border-t-4 border-blue-500 flex items-center overflow-hidden whitespace-nowrap relative z-50">
+        <div class="bg-blue-800 h-full flex items-center px-8 z-20 shadow-[5px_0_15px_rgba(0,0,0,0.5)] border-r border-blue-400 relative">
+            <span class="text-2xl uppercase tracking-widest font-bold flex items-center gap-3">
+                <span class="w-3 h-3 bg-white rounded-full animate-pulse"></span> Info
+            </span>
+        </div>
+        <div class="inline-block animate-[marquee_25s_linear_infinite] pl-10 text-3xl font-numbers uppercase tracking-wide text-blue-100 whitespace-nowrap">
+            Grada Norte registra 102dB +++ El capitán pide apoyo a la afición +++ Próximo partido en casa: Sábado 24 vs FC Rivales +++ Oferta en tienda oficial: Camisetas 2x1 al finalizar el partido +++ No dejen de animar +++
+        </div>
+    </div>
+
+    <style>
+        @keyframes marquee { 0% { transform: translateX(0); } 100% { transform: translateX(-100%); } }
+    </style>
+
+    <script>
+        lucide.createIcons();
+
+        // Configuración
+        const config = {
+            baseDecibels: 65,
+            maxDecibels: 125,
+            barsCount: 30,
+            updateInterval: 100, 
+            adInterval: 25000, 
+            adDuration: 5000,
+            
+            peakThresholdAudio: 118, 
+            offThresholdAudio: 105,
+            
+            rewardThreshold: 122, 
+            rewardCooldown: 60000, 
+
+            peakThresholdSeismic: 8.0,
+            offThresholdSeismic: 5.5
+        };
+
+        // Estado
+        let state = {
+            audioDb: config.baseDecibels,
+            seismicLevel: 0,
+            isAdShowing: false,
+            isRewardShowing: false,
+            lastRewardTime: 0,
+            isPeakMode: false,
+            peakType: 'audio',
+            zoneValues: { north: 0, south: 0, east: 0, west: 0 },
+            isManualMode: false // NUEVO: Modo manual
+        };
+
+        // Elementos DOM
+        const els = {
+            equalizer: document.getElementById('equalizer'),
+            dbCounter: document.getElementById('db-counter'),
+            statusIcon: document.getElementById('status-icon'),
+            pulseBg: document.getElementById('pulse-bg'),
+            statusText: document.getElementById('status-text'),
+            mainDisplay: document.getElementById('main-display'),
+            peakOverlay: document.getElementById('peak-overlay'),
+            peakTitle: document.getElementById('peak-title'),
+            peakSubtitle: document.getElementById('peak-subtitle'),
+            adView: document.getElementById('ad-view'),
+            adContent: document.getElementById('ad-content'),
+            adTitle: document.getElementById('ad-title'),
+            adSlogan: document.getElementById('ad-slogan'),
+            adIcon: document.getElementById('ad-icon'),
+            rewardView: document.getElementById('reward-view'),
+            rankingContainer: document.getElementById('ranking-container'),
+            zones: {
+                north: document.getElementById('zone-north'),
+                south: document.getElementById('zone-south'),
+                east: document.getElementById('zone-east'),
+                west: document.getElementById('zone-west'),
+            },
+            // Controles Manuales
+            modeToggle: document.getElementById('mode-toggle'),
+            toggleKnob: document.getElementById('toggle-knob'),
+            manualControls: document.getElementById('manual-controls'),
+            manualSlider: document.getElementById('manual-slider'),
+            sliderDisplay: document.getElementById('slider-display')
+        };
+
+        // --- FUNCIONES DE CONTROL MANUAL ---
+        function toggleMode() {
+            state.isManualMode = !state.isManualMode;
+            
+            // Actualizar UI del interruptor
+            if (state.isManualMode) {
+                // Modo Manual ACTIVADO (Apagar Auto = Slider Visible)
+                els.modeToggle.classList.remove('bg-green-500');
+                els.modeToggle.classList.add('bg-gray-600');
+                els.toggleKnob.classList.remove('right-1');
+                els.toggleKnob.classList.add('right-7'); // Mover a la izquierda (OFF)
+                
+                // Activar controles manuales
+                els.manualControls.classList.remove('opacity-50', 'pointer-events-none', 'filter', 'grayscale');
+                
+                // Sincronizar slider con valor actual
+                els.manualSlider.value = state.audioDb;
+                els.sliderDisplay.innerText = Math.floor(state.audioDb);
+                
+            } else {
+                // Modo Auto ACTIVADO (Encender Auto = Slider Disabled)
+                els.modeToggle.classList.remove('bg-gray-600');
+                els.modeToggle.classList.add('bg-green-500');
+                els.toggleKnob.classList.remove('right-7');
+                els.toggleKnob.classList.add('right-1'); // Mover a la derecha (ON)
+                
+                // Desactivar controles manuales
+                els.manualControls.classList.add('opacity-50', 'pointer-events-none', 'filter', 'grayscale');
+            }
+        }
+
+        // Listener del Slider
+        els.manualSlider.addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            state.audioDb = val;
+            els.sliderDisplay.innerText = Math.floor(val);
+            
+            // Simular sismo proporcional al ruido manual para que no se vea muerto
+            // (Ruido - 60) / 7. Ej: 130db -> Sismo 10
+            state.seismicLevel = Math.max(0, (val - 60) / 7); 
+        });
+
+        // --- INICIALIZACIÓN ECUALIZADOR ---
+        function createBars() {
+            els.equalizer.innerHTML = '';
+            for (let i = 0; i < config.barsCount; i++) {
+                const bar = document.createElement('div');
+                bar.className = 'bar bg-green-500 w-4 rounded-t-sm mx-1 shadow-[0_0_15px_rgba(34,197,94,0.5)]';
+                bar.style.height = '10%';
+                els.equalizer.appendChild(bar);
+            }
+        }
+        createBars();
+        const bars = document.querySelectorAll('.bar');
+
+        // --- MAPA DE CALOR Y RANKING ---
+        function updateZonesAndRanking() {
+            const zoneKeys = ['north', 'south', 'east', 'west'];
+            const labels = { north: 'Norte', south: 'Sur', east: 'Este', west: 'Oeste' };
+            
+            let rankingData = [];
+
+            zoneKeys.forEach(zone => {
+                const randomFactor = Math.random() * 20;
+                const audioContribution = Math.max(0, state.audioDb - 60);
+                const seismicContribution = state.seismicLevel * 5;
+                
+                let val = audioContribution + seismicContribution + randomFactor;
+                state.zoneValues[zone] = (state.zoneValues[zone] * 0.8) + (val * 0.2);
+                
+                const finalVal = state.zoneValues[zone];
+                rankingData.push({ id: zone, label: labels[zone], value: finalVal });
+
+                let color = '#262626';
+                if (finalVal > 35) color = '#22c55e';
+                if (finalVal > 65) color = '#eab308';
+                if (finalVal > 90) color = '#ef4444';
+                els.zones[zone].setAttribute('fill', color);
+                
+                if (finalVal > 95) els.zones[zone].style.filter = "drop-shadow(0 0 8px rgba(239, 68, 68, 0.8))";
+                else els.zones[zone].style.filter = "none";
+            });
+
+            rankingData.sort((a, b) => b.value - a.value);
+
+            els.rankingContainer.innerHTML = '';
+            rankingData.slice(0, 3).forEach((item, index) => { 
+                const isLeader = index === 0;
+                const percent = Math.min(100, Math.max(5, (item.value / 120) * 100));
+                
+                const colorClass = isLeader ? 'text-yellow-400' : 'text-neutral-300';
+                const barColor = isLeader ? 'bg-yellow-400' : 'bg-neutral-600';
+                
+                const row = `
+                    <div class="flex justify-between items-center text-xs">
+                        <span class="${colorClass} font-bold w-16 whitespace-nowrap">${index + 1}. ${item.label}</span>
+                        <div class="flex-1 bg-neutral-800 h-1.5 rounded overflow-hidden ml-2">
+                            <div class="${barColor} h-full transition-all duration-300" style="width: ${percent}%"></div>
+                        </div>
+                    </div>
+                `;
+                els.rankingContainer.innerHTML += row;
+            });
+        }
+
+        // --- SISTEMA DE RECOMPENSAS ---
+        function checkReward() {
+            const now = Date.now();
+            if (state.audioDb >= config.rewardThreshold && 
+                !state.isRewardShowing && 
+                !state.isAdShowing &&
+                (now - state.lastRewardTime > config.rewardCooldown)) {
+                
+                triggerReward();
+            }
+        }
+
+        function triggerReward() {
+            state.isRewardShowing = true;
+            state.lastRewardTime = Date.now();
+            
+            if(state.isPeakMode) {
+                els.mainDisplay.classList.remove('alert-mode');
+                document.body.classList.remove('shake-screen');
+                els.peakOverlay.classList.remove('opacity-100');
+                els.peakOverlay.classList.add('opacity-0');
+            }
+
+            els.rewardView.classList.remove('hidden');
+            els.rewardView.classList.add('flex');
+
+            const confettiContainer = document.getElementById('confetti-container');
+            confettiContainer.innerHTML = '';
+            for(let i=0; i<50; i++) {
+                const conf = document.createElement('div');
+                conf.className = 'confetti-piece bg-white';
+                conf.style.left = Math.random() * 100 + 'vw';
+                conf.style.animationDuration = (Math.random() * 2 + 2) + 's';
+                conf.style.backgroundColor = ['#f00', '#0f0', '#00f', '#ff0', '#f0f'][Math.floor(Math.random()*5)];
+                confettiContainer.appendChild(conf);
+            }
+
+            setTimeout(() => {
+                els.rewardView.classList.add('hidden');
+                els.rewardView.classList.remove('flex');
+                state.isRewardShowing = false;
+                // Solo resetear si estamos en auto, si es manual, el operador decide
+                if (!state.isManualMode) {
+                    state.audioDb = 80; 
+                }
+            }, 6000);
+        }
+
+        // --- LOOP PRINCIPAL ---
+        setInterval(() => {
+            if (state.isAdShowing || state.isRewardShowing) return;
+
+            // LÓGICA DE ACTUALIZACIÓN (AUTO vs MANUAL)
+            if (!state.isManualMode) {
+                // 1. Simulación Audio Auto
+                const audioFluc = (Math.random() - 0.48) * 15; 
+                state.audioDb = Math.max(config.baseDecibels, Math.min(config.maxDecibels, state.audioDb + audioFluc));
+                
+                if (state.audioDb > 90 && Math.random() > 0.7) {
+                    state.audioDb -= 1.5;
+                }
+                
+                // 2. Simulación Sismo Auto
+                let seismicInput = 0;
+                if (state.audioDb > 100 && Math.random() > 0.6) {
+                    seismicInput = Math.random() * 12; 
+                }
+                state.seismicLevel = (state.seismicLevel * 0.7) + (seismicInput * 0.3);
+            } 
+            // En modo manual, audioDb ya se setea en el evento 'input' del slider.
+            // Sismo se calcula proporcionalmente en el evento 'input' también.
+
+            updateVisuals();
+            updateZonesAndRanking();
+            checkPeakMode(); 
+            checkReward();
+
+        }, config.updateInterval);
+
+        function updateVisuals() {
+            const db = Math.floor(state.audioDb);
+            els.dbCounter.innerText = db;
+
+            // Colores dinámicos
+            let color = 'text-green-500';
+            let bgClass = 'bg-green-500';
+            let shadow = 'rgba(34,197,94,0.6)';
+            
+            if (db > 90) { color = 'text-yellow-400'; bgClass = 'bg-yellow-400'; shadow = 'rgba(250,204,21,0.6)'; }
+            if (db > 108) { color = 'text-red-500'; bgClass = 'bg-red-500'; shadow = 'rgba(239,68,68,0.8)'; }
+
+            els.dbCounter.className = `text-[12rem] font-numbers leading-none transition-colors duration-100 tracking-tighter drop-shadow-2xl ${color}`;
+            els.statusIcon.className = `w-24 h-24 relative z-10 transition-colors duration-100 ${color}`;
+            els.pulseBg.className = `absolute inset-0 rounded-full blur-xl opacity-20 transform scale-150 transition-all duration-100 ${bgClass.replace('bg-', 'bg-')}`;
+
+            const center = config.barsCount / 2;
+            bars.forEach((bar, i) => {
+                const dist = Math.abs(i - center);
+                const maxH = 100 - (dist * 4);
+                const pct = (state.audioDb / 140) * 100;
+                
+                // En manual mode, reducimos la aleatoriedad de las barras para que se vea más "controlado"
+                const randomness = state.isManualMode ? Math.random() * 5 : Math.random() * 20;
+                
+                let h = (pct * (maxH/100)) + randomness;
+                h = Math.max(5, Math.min(100, h));
+
+                bar.style.height = `${h}%`;
+                bar.className = `bar w-4 rounded-t-sm mx-1 ${bgClass}`;
+                bar.style.boxShadow = `0 0 20px ${shadow}`;
+            });
+        }
+
+        // --- LÓGICA DE EVENTOS CON HISTÉRESIS ---
+        function checkPeakMode() {
+            if (state.isRewardShowing) return; 
+
+            if (!state.isPeakMode) {
+                const audioTrigger = state.audioDb > config.peakThresholdAudio;
+                const seismicTrigger = state.seismicLevel > config.peakThresholdSeismic;
+
+                if (seismicTrigger) {
+                    state.isPeakMode = true;
+                    state.peakType = 'seismic';
+                    triggerPeakEffects(true);
+                } else if (audioTrigger) {
+                    state.isPeakMode = true;
+                    state.peakType = 'audio';
+                    triggerPeakEffects(true);
+                }
+
+            } else {
+                if (state.peakType === 'seismic') {
+                    if (state.seismicLevel < config.offThresholdSeismic) {
+                        state.isPeakMode = false;
+                        triggerPeakEffects(false);
+                    }
+                } else if (state.peakType === 'audio') {
+                    if (state.audioDb < config.offThresholdAudio) {
+                        state.isPeakMode = false;
+                        triggerPeakEffects(false);
+                    }
+                }
+            }
+        }
+
+        function triggerPeakEffects(active) {
+            if (active) {
+                els.mainDisplay.classList.add('alert-mode');
+                document.body.classList.add('shake-screen');
+                els.peakOverlay.classList.remove('opacity-0');
+                els.peakOverlay.classList.add('opacity-100');
+
+                if (state.peakType === 'seismic') {
+                    els.peakTitle.innerText = "¡SALTEN!";
+                    els.peakTitle.className = "text-[12rem] leading-none text-yellow-300 animate-bounce glow-text font-black italic transform -skew-x-12";
+                    els.peakSubtitle.innerText = "¡ANIMA Y CONSIGUE UN PREMIO!";
+                    els.statusText.innerText = "DETECTANDO SISMOS";
+                } else {
+                    els.peakTitle.innerText = "¡RUIDO!";
+                    els.peakTitle.className = "text-[12rem] leading-none text-white animate-pulse glow-text font-black italic transform -skew-x-12";
+                    els.peakSubtitle.innerText = "¡ANIMA Y CONSIGUE UN PREMIO!";
+                    els.statusText.innerText = "¡MÁS FUERTE!";
+                }
+
+            } else {
+                els.mainDisplay.classList.remove('alert-mode');
+                document.body.classList.remove('shake-screen');
+                els.peakOverlay.classList.remove('opacity-100');
+                els.peakOverlay.classList.add('opacity-0');
+                els.statusText.innerText = "Nivel de Animación";
+            }
+        }
+
+        // --- PUBLICIDAD ---
+        const ads = [
+            { title: "SEGUROS SOL", slogan: "Protegemos tu pasión.", icon: "shield-check", color: "text-orange-500" },
+            { title: "BURGER KINGDOM", slogan: "El rey del sabor.", icon: "sandwich", color: "text-red-600" },
+            { title: "ELECTRO Z", slogan: "Tecnología punta.", icon: "cpu", color: "text-cyan-400" },
+            { title: "VUELOS AIR", slogan: "Viaja con los campeones.", icon: "plane", color: "text-blue-500" }
+        ];
+
+        function showAd() {
+            // En modo manual, desactivamos la publi automática para que no moleste al operador
+            if (state.isPeakMode || state.isRewardShowing || state.isManualMode) return;
+
+            state.isAdShowing = true;
+            const ad = ads[Math.floor(Math.random() * ads.length)];
+
+            els.adTitle.innerText = ad.title;
+            els.adSlogan.innerText = ad.slogan;
+            els.adIcon.setAttribute('data-lucide', ad.icon);
+            els.adIcon.className = `w-64 h-64 mx-auto mb-6 ${ad.color}`;
+            lucide.createIcons();
+
+            els.adView.classList.remove('hidden');
+            els.adView.classList.add('flex');
+            
+            setTimeout(() => {
+                els.adContent.classList.remove('scale-95', 'opacity-0');
+                els.adContent.classList.add('scale-100', 'opacity-100');
+            }, 50);
+
+            setTimeout(() => {
+                els.adContent.classList.remove('scale-100', 'opacity-100');
+                els.adContent.classList.add('scale-95', 'opacity-0');
+                
+                setTimeout(() => {
+                    els.adView.classList.add('hidden');
+                    els.adView.classList.remove('flex');
+                    state.isAdShowing = false;
+                    state.audioDb = 75; 
+                    state.seismicLevel = 0;
+                }, 500);
+            }, config.adDuration);
+        }
+        setInterval(showAd, config.adInterval);
+
+        // --- RELOJ ---
+        let seconds = 42, minutes = 78;
+        setInterval(() => {
+            seconds++;
+            if (seconds >= 60) { seconds = 0; minutes++; }
+            if (minutes >= 90) minutes = 90;
+            document.getElementById('match-timer').innerText = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+        }, 1000);
+
+    </script>
+</body>
+</html>
